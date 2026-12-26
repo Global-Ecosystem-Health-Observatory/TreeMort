@@ -1,0 +1,13 @@
+Parameter,Value,Mean Tree IoU_mean,Mean Tree IoU_std,Mean Tree IoU_min,Mean Tree IoU_max,Instance F1-Score_mean,Instance F1-Score_std,Instance F1-Score_min,Instance F1-Score_max
+mask_weight,0.8,0.368,,0.368,0.368,0.568,,0.568,0.568
+mask_weight,1.0,0.361,,0.361,0.361,0.563,,0.563,0.563
+mask_weight,1.2,0.36,,0.36,0.36,0.574,,0.574,0.574
+centroid_weight,0.5,0.374,,0.374,0.374,0.575,,0.575,0.575
+centroid_weight,0.7,0.361,,0.361,0.361,0.563,,0.563,0.563
+centroid_weight,0.9,0.357,,0.357,0.357,0.566,,0.566,0.566
+sdt_weight,0.3,0.383,,0.383,0.383,0.601,,0.601,0.601
+sdt_weight,0.5,0.361,,0.361,0.361,0.563,,0.563,0.563
+sdt_weight,0.7,0.352,,0.352,0.352,0.557,,0.557,0.557
+boundary_weight,0.8,0.371,,0.371,0.371,0.574,,0.574,0.574
+boundary_weight,1.0,0.361,,0.361,0.361,0.563,,0.563,0.563
+boundary_weight,1.2,0.385,,0.385,0.385,0.589,,0.589,0.589

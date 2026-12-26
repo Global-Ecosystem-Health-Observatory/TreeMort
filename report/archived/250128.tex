@@ -1,0 +1,482 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{pbox}
+\usepackage{array}
+\usepackage{makecell}
+\usepackage{xcolor}
+\usepackage{subfig}
+
+\hyphenation{op-tical net-works semi-conduc-tor}
+
+\NewDocumentCommand\tc{O{red} m}{\textcolor{#1}{TODO. 
+ #2}}
+
+\begin{document}
+
+\title{Forest Mortality Mapping with Hybrid Self-Attention UNet}
+
+\author{
+Anis~Ur~Rahman~\IEEEmembership{Member,~IEEE,}
+%\thanks{Manuscript received April 19, 2025; revised August 26, 2025.}
+}
+
+%\markboth{Journal of \LaTeX\ Class Files,~Vol.~14, No.~8, August~2025}%
+%{Shell \MakeLowercase{\textit{et al.}}: Bare Demo of IEEEtran.cls for IEEE Journals}
+
+\maketitle
+
+\begin{abstract}
+The abstract goes here.
+\end{abstract}
+
+% Note that keywords are not normally used for peerreview papers.
+\begin{IEEEkeywords}
+Dead tree segmentation, forest mortality mapping, aerial imagery analysis, self-Attention UNet, high-resolution imagery.    
+\end{IEEEkeywords}
+
+\IEEEpeerreviewmaketitle
+
+\section{Introduction}
+
+Deforestation and habitat degradation are contributing to the loss of over 10 million hectares of forest annually, posing significant threats to global biodiversity and exacerbating carbon emissions~\cite{fao2023forests}. Accurate monitoring of tree health and forest dynamics is essential for mitigating these impacts, yet the precise identification and delineation of individual trees in remote sensing imagery remain a formidable challenge. Traditional segmentation techniques often struggle in dense, overlapping vegetation, resulting in inaccuracies that undermine conservation and management efforts.
+
+Instance segmentation has emerged as a critical tool in remote sensing, enabling precise object delineation for applications such as biodiversity assessment, land-use planning, and urban forestry. While deep learning has revolutionized image analysis, significant challenges persist in segmenting overlapping objects, integrating multi-modal data, and adapting models to the unique characteristics of aerial imagery. Existing datasets frequently lack the spectral richness and geographic diversity needed for robust ecological applications, and pre-trained models designed for natural imagery often fail to generalize to high-resolution aerial data. Furthermore, the computational demands of large-scale monitoring necessitate scalable and efficient solutions.
+
+Addressing these challenges is vital for advancing tree segmentation accuracy and enabling effective environmental monitoring. The integration of multi-modal data, such as RGB-NIR imagery, offers a promising approach to overcome spectral and structural limitations in current methods. Moreover, task-specific postprocessing techniques, leveraging centroid-guided segmentation and watershed-based refinement, offer a structured pathway to enhance instance-level accuracy in complex scenarios, while simplifying the pipeline for broader applicability.
+
+This study introduces a comprehensive framework for tree segmentation in remote sensing, combining deep learning models with task-specific postprocessing strategies. The key contributions of this work are as follows:
+
+\begin{enumerate}
+    \item A streamlined postprocessing methodology that integrates centroid-guided watershed refinement and segment filtering to transform deep learning predictions into accurate instance-level segmentation outputs.
+    \item Multi-modal data integration to enhance segmentation accuracy in heterogeneous regions, leveraging spectral and structural information from RGB-NIR imagery.
+    \item An extensive evaluation of the proposed approach, demonstrating significant improvements over baseline methods in both accuracy and computational efficiency, validated on a diverse and challenging dataset.
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews the relevant literature, highlighting advancements and challenges in remote sensing instance segmentation. Section~\ref{sec:method} details the proposed methodology, including model architecture, training protocols, and postprocessing strategies. Section~\ref{sec:results} presents experimental results, comparing the proposed approach with baseline methods and discussing its implications. Finally, Section~\ref{sec:conclusions} concludes with a summary of findings and suggestions for future research.
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Datasets for Instance Segmentation in Remote Sensing}
+
+The development of robust instance segmentation methods for aerial imagery depends critically on datasets that capture the spectral, spatial, and geographic complexity of real-world environments. General-purpose benchmarks like COCO-Stuff~\cite{caesar2018coco} and OpenImages~\cite{kuznetsova20openimages}, while foundational for natural image analysis, lack the spectral diversity (e.g., near-infrared bands) and spatial resolution required to distinguish fine-grained ecological features such as dead trees. Their ground-level perspective and RGB-only imagery further limit applicability to aerial use cases, where overlapping canopies, scale variations, and sparse annotations of rare classes (e.g., dead trees) compound segmentation challenges.  
+
+Specialized remote sensing datasets, such as TreeSatAI~\cite{ahlswede2022treesatai} and the ISPRS Semantic Labeling Dataset~\cite{rottensteiner2014isprs}, address some of these limitations by providing high-resolution aerial annotations. However, their geographic bias toward temperate forests and urban landscapes, coupled with a lack of multi-modal data (e.g., RGB-NIR), restricts their utility for detecting dead trees in diverse ecosystems. For instance, dead trees in arid regions exhibit distinct spectral signatures compared to those in humid forests, yet current datasets rarely capture this variability. Additionally, while polygonal annotations in these datasets approximate instance boundaries, they lack explicit markers for object centroids—a critical shortcoming for methods relying on precise instance separation. Recent efforts to integrate multi-modal data, such as the U-Pixels dataset~\cite{ramos2025leveraging}, demonstrate improved discrimination between vegetation states but remain limited by sparse annotations of dead trees and uneven geographic coverage. This fragmentation underscores the need for datasets that harmonize spectral richness, instance-level precision, and ecological diversity to advance dead tree segmentation.  
+
+\subsection{Deep Learning Advancements in Remote Sensing Instance Segmentation}
+
+Deep learning has revolutionized instance segmentation in remote sensing, with architectures like Mask R-CNN~\cite{he2017mask} and U-Net~\cite{ronneberger2015u} establishing benchmarks for object detection and pixel-level delineation. However, aerial imagery poses unique challenges: high-resolution data demands efficient multi-scale feature extraction, spectral variability (e.g., distinguishing dead trees from healthy vegetation) requires robust band fusion, and overlapping canopies necessitate precise instance separation. To address these, multi-scale networks like PSPNet~\cite{zhao2017pyramid} have been adapted to capture objects of varying sizes, while attention mechanisms~\cite{hu2018squeeze} enhance focus on discriminative spectral-spatial features. Transformer-based models~\cite{alexey2020image} further improve contextual aggregation, particularly for high-dimensional multi-spectral data, though their computational complexity often limits scalability.  
+
+Recent innovations prioritize domain-specific adaptations. Integration of multi-modal data, such as RGB-NIR fusion~\cite{lv2023pruning}, improves segmentation of vegetation states by leveraging spectral contrasts between dead and living trees. Similarly, LiDAR-RGB fusion~\cite{weinstein2019individual} enhances structural delineation of tree crowns in dense forests. Lightweight architectures like MobileNet~\cite{howard2017mobilenets} balance efficiency and accuracy for large-scale monitoring, while graph-based networks~\cite{jiang2024heterogeneous} address spatiotemporal dynamics in satellite time series. Despite these advances, challenges persist: domain gaps between pre-trained models and aerial imagery~\cite{zhu2017deep} hinder generalization, and high-resolution processing remains computationally prohibitive for real-time applications. Hybrid approaches that combine data-driven learning with domain knowledge, such as spectral indices or geometric priors, are increasingly explored to mitigate these limitations.
+
+\subsection{The Role of Multi-Modal Data in Enhancing Segmentation Accuracy}
+
+Multi-modal data integration has become pivotal for advancing instance segmentation in remote sensing, particularly in ecologically sensitive tasks like dead tree detection. Traditional RGB-only approaches often struggle to differentiate spectrally similar objects, such as distinguishing dead trees from senescent vegetation or shadowed terrain. The incorporation of near-infrared (NIR) bands addresses this by exploiting vegetation’s distinct spectral response: healthy foliage reflects strongly in NIR, while dead or stressed vegetation exhibits attenuated reflectance~\cite{lv2023pruning}. Similarly, fusing LiDAR with RGB data enhances structural delineation of tree crowns, enabling precise separation of overlapping instances in dense forests through complementary depth and spectral features~\cite{weinstein2019individual}.
+
+Recent architectural innovations, such as vision transformers, have expanded multi-modal fusion capabilities by processing heterogeneous data (e.g., RGB-NIR, thermal) through unified attention mechanisms. For instance, multi-scale vision transformers~\cite{gu4762408multi} have improved segmentation in Arctic permafrost regions by jointly analyzing spectral and thermal gradients, while continual panoptic frameworks~\cite{yuan2024continual} adapt dynamically to evolving data modalities, such as seasonal vegetation changes. Despite these advances, key challenges persist: misalignment of spatial resolutions across modalities, noise from disparate sensors, and incomplete theoretical frameworks for optimal feature fusion. Hybrid strategies that integrate data-driven learning with structural priors (e.g., graph-based feature alignment or morphological filtering) are increasingly explored to mitigate these issues, though a systematic methodology for modality-agnostic segmentation remains an open research frontier.
+
+\subsection{Challenges in Remote Sensing Instance Segmentation}
+
+Remote sensing instance segmentation poses unique challenges compared to natural imagery due to the high spatial resolution, spectral complexity, and overlapping object instances. The computational demands of processing large-scale aerial datasets are exacerbated by the dense and irregular spatial arrangements of objects like tree canopies, where conventional methods often fail to delineate closely packed instances accurately~\cite{huang2024zori}. Furthermore, the segmentation of small-scale objects in remote sensing imagery remains a significant bottleneck, as highlighted in recent analyses~\cite{xu2024weakly}.
+
+Spectral variability in aerial imagery introduces additional complexity. Unlike standard RGB images, remote sensing imagery often integrates bands like near-infrared, essential for tasks like vegetation analysis~\cite{lv2023pruning}. However, adapting models originally designed for RGB inputs to effectively utilize multi-spectral data remains an unresolved challenge~\cite{zhang2025target}. This spectral diversity is compounded by domain shifts between natural and aerial imagery, which negatively impact the transferability of pre-trained models~\cite{zhu2017deep}.
+
+Postprocessing approaches are often required to address segmentation inaccuracies but are limited by simplifying assumptions such as uniform object shapes and non-overlapping instances. Real-world scenarios frequently violate these assumptions, as demonstrated in studies on dense tree crown segmentation~\cite{weinstein2019individual}. Moreover, the lack of comprehensive datasets with task-specific annotations, such as instance-level labels and centroid markers, restricts model generalization across diverse ecological and geographic regions~\cite{liu2024rsunivlm}. These challenges underscore the importance of hybrid methods that combine deep learning with task-specific refinements to improve segmentation accuracy and robustness in remote sensing applications.
+
+\subsection{Innovative Hybrid Postprocessing Techniques for Instance Segmentation}
+
+Hybrid approaches for postprocessing have become essential for addressing the limitations of deep learning models in remote sensing instance segmentation. Deep learning excels at pixel-level predictions but often struggles to separate overlapping objects and accurately delineate irregular shapes in dense environments. Postprocessing techniques such as watershed segmentation and graph-based methods enhance segmentation outcomes by incorporating spatial structure and contextual information. For example, watershed algorithms have been shown to effectively separate closely packed instances, particularly in tasks like tree crown delineation using RGB and LiDAR data~\cite{weinstein2019individual}. These methods leverage object boundaries to refine segmentation results, compensating for the merging of instances in dense canopy regions.
+
+Graph-based methods provide additional robustness by integrating centroid-guided partitioning strategies to separate overlapping objects. For instance, centroid markers serve as anchors in segmentation pipelines, enabling graph algorithms to partition dense clusters into individual instances effectively~\cite{huang2024zori}. However, the success of these methods heavily depends on the quality of the input markers, such as centroids or boundary maps, which are derived from initial deep learning outputs. Recent advancements have proposed hybrid pipelines that combine learned segmentation maps with graph-based refinements, demonstrating improved performance in complex remote sensing applications~\cite{liu2024rsunivlm}. These hybrid strategies balance the strengths of data-driven deep learning approaches with classical algorithms, offering a pathway to achieving accurate and reliable segmentation in challenging scenarios like dense vegetation and irregularly shaped objects.
+
+\subsection{Summary}
+
+Recent advancements in remote sensing instance segmentation have addressed critical challenges in data representation, model design, and postprocessing. While specialized datasets such as TreeSatAI and ISPRS Semantic Labeling have driven progress, they often lack geographic diversity and task-specific annotations like centroids. Deep learning models, including multi-scale and attention-based architectures, have enhanced segmentation accuracy but require adaptation for high-resolution aerial imagery and spectral variability. Multi-modal data integration, particularly combining RGB, NIR, and LiDAR, has significantly improved segmentation performance in dense and heterogeneous environments. Hybrid postprocessing techniques, such as graph-based partitioning and watershed segmentation, have further refined segmentation outputs by leveraging learned predictions and structural priors. However, challenges remain in optimizing data fusion, improving scalability, and addressing domain-specific constraints. Continued innovation in dataset design, multi-modal learning, and hybrid methodologies offers a promising pathway to advancing instance segmentation in remote sensing.
+
+\section{Methodology}
+\label{sec:method}
+
+\subsection{FLAIR-UNet Architecture for Dual-Task Learning}
+
+The FLAIR-UNet architecture addresses the dual challenges of instance segmentation and centroid localization, critical for precise object delineation in remote sensing imagery. It is specifically designed to overcome the complexities inherent in aerial data, including overlapping objects, multi-spectral variability, and high-resolution requirements. The architecture builds on the encoder-decoder paradigm and integrates domain-specific enhancements for robust performance.
+
+\begin{figure*}
+    \centering
+    \includegraphics[width=1\linewidth]{images/flair-unet.png}
+    \caption{The FLAIR-UNet architecture for dual-task learning in instance segmentation. The model combines a pre-trained ResNet-34 encoder with a hierarchical decoder linked by skip connections, integrating spatial and semantic features. The dual-task decoder generates a segmentation mask for tree canopies and a Gaussianed centroid map for instance localization. Self-attention modules in the decoder refine feature maps, aiding in handling dense and overlapping tree regions.}
+    \label{fig:arch}
+\end{figure*}
+
+\paragraph{Encoder: Pretrained ResNet-34 on the FLAIR-INC Dataset}
+
+The encoder employs a ResNet-34 backbone pre-trained on ImageNet and fine-tuned using the FLAIR-INC dataset. The FLAIR-INC dataset comprises RGB-NIR imagery derived from the BD ORTHO aerial product, encompassing diverse radiometric domains and land cover classes. Pre-training on this dataset introduces several advantages:
+
+\begin{enumerate}
+\item Domain Robustness: The FLAIR-INC dataset spans 75 radiometric domains, covering variations in acquisition dates, geographic regions, and atmospheric conditions. This diversity ensures the encoder's resilience to domain shifts, making it robust across varying spatial and temporal contexts.
+\item Spectral Sensitivity: The inclusion of the NIR channel provides critical information beyond the visible spectrum, enhancing the ability to distinguish vegetation features and other subtle spectral signatures.
+\item Scalability: The dataset's geographic diversity, combined with high spatial resolution (0.2 meters per pixel), ensures that the encoder generalizes well to new datasets with similar characteristics.
+\end{enumerate}
+
+Mathematically, the encoder processes an input image $\mathbf{X} \in \mathbb{R}^{H \times W \times 4}$, where $H$ and $W$ denote the image dimensions and the four channels represent RGB-NIR data. The encoder extracts a latent representation  $\mathbf{Z} \in \mathbb{R}^{h \times w \times d}$, where $h$, $w$, $d$ represent the downsampled spatial dimensions and feature depth:
+\[
+\mathbf{Z} = \text{Encoder}(\mathbf{X}).
+\]
+
+This latent representation serves as the foundation for downstream segmentation and localization tasks.
+
+\paragraph{Decoder: Dual-Task Output Heads}
+
+The decoder consists of two output heads, designed to simultaneously predict pixel-level segmentation masks and instance-level centroids:
+\begin{enumerate}
+    \item The segmentation head generates a binary mask $\mathbf{Y}_s \in \{0, 1\}^{H \times W}$, where each pixel is classified as part of the object or background.
+    \item The centroid localization head produces a Gaussian heatmap $\mathbf{Y}_c \in \mathbb{R}^{H \times W}$, where peaks correspond to instance centroids.
+\end{enumerate}
+
+Skip connections between the encoder and decoder layers ensure the preservation of spatial details critical for high-resolution segmentation. These connections bridge the high-level feature maps from the encoder with the decoder's fine-grained spatial predictions, enabling accurate boundary delineation.
+
+The Gaussian heatmaps are generated by convolving ground-truth centroids with a Gaussian kernel, facilitating the model's ability to localize instances even in overlapping scenarios. For a centroid located at $(x_i, y_i)$, the heatmap intensity at pixel $(x, y)$ is defined as:
+\[
+\mathbf{Y}_c(x, y) = \sum_i \exp\left(-\frac{(x - x_i)^2 + (y - y_i)^2}{2\sigma^2}\right),
+\]
+
+where $\sigma$ determines the spread of the Gaussian kernel. This representation simplifies downstream instance separation tasks during postprocessing.
+
+\paragraph{Attention Mechanisms for Feature Refinement}
+
+To enhance the model’s focus on relevant regions, attention mechanisms are embedded within the decoder. These mechanisms dynamically prioritize features corresponding to object regions while suppressing noise from irrelevant areas, such as background clutter. In multi-spectral imagery, this approach is particularly beneficial, as it mitigates the influence of spectral noise and artifacts in the RGB-NIR inputs.
+
+\paragraph{Why FLAIR-UNet?}
+
+FLAIR-UNet integrates innovations that address key challenges in remote sensing instance segmentation:
+\begin{itemize}
+    \item The ResNet-34 encoder fine-tuned on the FLAIR-INC dataset introduces domain robustness, enabling the architecture to handle diverse radiometric and geographic conditions.
+    \item The dual-task decoder consolidates segmentation and centroid localization within a single framework, eliminating the need for separate models and ensuring consistent outputs.
+    \item Gaussian heatmaps generated by the centroid head facilitate instance delineation in dense, overlapping scenarios, enhancing downstream postprocessing accuracy.
+    \item The inclusion of attention mechanisms improves spectral and spatial focus, ensuring precise segmentation even in complex vegetation regions.
+\end{itemize}
+
+\paragraph{Visual Summary}
+
+A visual flowchart of the architecture (see Figure~\ref{fig:arch}) illustrates the sequence of operations, from input feature extraction in the encoder to dual-output generation in the decoder. This diagram highlights the interplay between components and provides readers with a clear understanding of the workflow.
+
+\subsection{Hybrid Loss Function for Dual-Output Training}
+
+The hybrid loss function employed in this study is meticulously designed to address the dual tasks of dead tree segmentation and centroid localization. By integrating complementary loss components, it ensures the optimization of pixel-level classification, precise boundary delineation, and accurate centroid localization. This combination is pivotal for achieving robust performance in ecological applications where datasets often exhibit class imbalance and complex spatial distributions.
+
+\paragraph{Binary Cross-Entropy (BCE) Loss}
+
+At the core of the hybrid loss is the Binary Cross-Entropy (BCE) loss, a widely used metric for binary classification. The BCE loss drives the segmentation of dead tree regions (foreground) from the background. Given a pixel $i$, the loss is defined as:
+\[
+\mathcal{L}{\text{BCE}} = -\frac{1}{N} \sum_{i=1}^{N} \left[ w_i \cdot Y_i \log P_i + (1 - Y_i) \log (1 - P_i) \right]
+\]
+
+where:
+\begin{itemize}
+    \item $P_i$ is the predicted probability for pixel $i$,
+    \item $Y_i$ is the ground truth label (1 for dead tree, 0 for background),
+    \item $w_i$ is the class weight for pixel $i$, calculated dynamically to emphasize underrepresented classes,
+    \item $N$ is the total number of pixels.
+\end{itemize}
+
+This weighted formulation ensures that the model prioritizes learning from sparse dead tree regions, which might otherwise be overlooked due to their rarity.
+
+\paragraph{Dice Loss}
+
+To enhance segmentation quality, Dice loss is incorporated to measure the overlap between predicted and ground truth masks. It is particularly effective for addressing class imbalance and improving boundary precision:
+\[
+\mathcal{L}{\text{Dice}} = 1 - \frac{2 \cdot \sum_{i=1}^{N} P_i Y_i}{\sum_{i=1}^{N} P_i + \sum_{i=1}^{N} Y_i}
+\]
+
+This loss component encourages high overlap between the predicted and actual segmentation, improving precision in regions with irregular or complex boundaries.
+
+\paragraph{Focal Loss}
+
+Focal loss is introduced to concentrate the optimization on challenging regions, such as edges of tree clusters or areas with low contrast. By down-weighting well-classified pixels and emphasizing hard-to-classify ones, focal loss complements BCE and Dice losses:
+\[
+\mathcal{L}{\text{Focal}} = \alpha (1 - P_t)^\gamma \cdot \mathcal{L}{\text{BCE}}
+\]
+
+where:
+\begin{itemize}
+    \item $P_t$ is the predicted probability of the true class,
+    \item $\alpha$ balances the focus between positive and negative classes,
+    \item $\gamma$ modulates the degree of focus on difficult examples.
+\end{itemize}
+
+\paragraph{Mean Squared Error (MSE) Loss}
+
+For centroid localization, the model predicts Gaussian intensity maps centered at the locations of dead tree centroids. The MSE loss penalizes deviations between predicted and ground truth intensity values:
+\[
+\mathcal{L}{\text{MSE}} = \frac{1}{N} \sum_{i=1}^{N} \left( P^c_i - Y^c_i \right)^2
+\]
+
+where $P^c_i$ and $Y^c_i$ are the predicted and ground truth Gaussian intensities for pixel $i$, respectively.
+
+\paragraph{Hybrid Loss Formulation}
+
+The hybrid loss function combines these components into a unified objective:
+\[
+\mathcal{L}{\text{Hybrid}} = \mathcal{L}{\text{BCE}} + \lambda_1 \mathcal{L}{\text{Dice}} + \lambda_2 \mathcal{L}{\text{Focal}} + \lambda_3 \mathcal{L}_{\text{MSE}}
+\]
+
+where $\lambda_1$, $\lambda_2$, and $\lambda_3$ are hyperparameters tuned empirically to balance the contributions of each component.
+
+This hybrid formulation provides multiple advantages:
+
+\begin{enumerate}
+    \item Robust Class Imbalance Handling: Weighted BCE and Dice losses address class imbalance effectively.
+    \item Enhanced Boundary Precision: Dice loss improves the delineation of complex boundaries.
+    \item Focus on Challenging Regions: Focal loss directs the model’s attention to spatially intricate areas.
+    \item Accurate Centroid Localization: MSE loss ensures precise localization critical for downstream ecological analyses.
+\end{enumerate}
+
+\paragraph{Implementation and Evaluation}
+
+The loss components are normalized and combined during training. Ablation studies confirm the utility of each component, with optimal configurations yielding superior performance across diverse metrics, including Intersection over Union (IoU) and Root Mean Squared Error (RMSE). This hybrid design establishes a robust framework for dual-task learning in remote sensing.
+
+\subsection{Hybrid Postprocessing for Tree Segmentation}
+
+The hybrid postprocessing pipeline presented in this work refines deep learning-based segmentation predictions by incorporating classical image processing techniques. This comprehensive approach consists of four key stages: segmentation refinement, centroid-guided segment enhancement, adaptive morphological processing, and watershed-based segmentation to produce precise tree mortality maps.
+
+\begin{figure*}
+    \centering
+    \includegraphics[width=0.8\linewidth]{images/post.png}
+    \caption{The hybrid postprocessing pipeline for instance segmentation consists of five sequential steps. The process begins with initial segmentation, producing a pixel-wise mask and centroid map to identify tree canopy regions. Graph partitioning uses the centroid map to delineate individual tree instances, followed by a refinement module that adjusts segment boundaries for better alignment with ground truth data. Watershed-based labeling resolves overlapping regions to finalize tree instances, while segment filtering removes artifacts and retains only valid segments. This pipeline ensures a structured approach to improve segmentation accuracy for aerial imagery tasks. \tc{Revise figure, steps A and B are replaced with morphological image processing.}}
+    \label{fig:post}
+\end{figure*}
+
+\begin{enumerate}
+\item Segmentation Refinement:
+The initial segmentation map $S \in \mathbb{R}^{H \times W}$, where $H$ and $W$ represent spatial dimensions, often contains noise and irregularities due to variations in imaging conditions and vegetation complexity. A refinement procedure is applied using an adaptive thresholding mechanism and contrast enhancement techniques:
+\[
+S^{\prime}(x, y) = f_{\text{contrast}}(S(x, y), p_{\text{low}}, p_{\text{high}})
+\]
+
+where $f_{\text{contrast}}$ applies percentile-based contrast stretching within an adaptive intensity range $(p_{\text{low}}, p_{\text{high}})$. The refined map $S^{\prime}$ undergoes additional morphological operations to remove small artifacts and preserve tree structures.
+
+\item Centroid-Guided Segmentation Enhancement:
+To facilitate accurate instance separation, centroid positions derived from the centroid map $C$ are utilized. Each segment centroid is calculated using image moments, and segment expansion is performed to ensure proper region delineation. This process is guided by an adaptive growth algorithm:
+\[
+\text{Segment}(x, y) = \begin{cases}
+1, & \text{if } |I(x, y) - \mu_{\text{core}}| < t_{\text{intensity}} \\
+0, & \text{otherwise}
+\end{cases}
+\]
+
+where $\mu_{\text{core}}$ is the mean intensity of the core region obtained through iterative erosion and dilation processes, and $t_{\text{intensity}}$ is an adaptive threshold. A region-growing algorithm then iteratively refines the segments by expanding them based on intensity similarity.
+
+\item Adaptive Morphological Processing:
+Morphological operations such as erosion and dilation are applied to further refine the segmented regions. An iterative process involving boundary analysis ensures the segment boundaries align with underlying image structures. The dilation process incorporates neighborhood connectivity constraints to prevent segment over-expansion:
+\[
+\text{Segment}{\text{dilated}}(x, y) = \max{\delta} \left( S^{\prime}(x + \delta_x, y + \delta_y) \right)
+\]
+where $\delta$ represents the set of neighboring pixels within a defined connectivity radius.
+
+\item Watershed-Based Segmentation:
+Watershed segmentation is employed to finalize tree instance boundaries by leveraging a smoothed centroid map as markers. The gradient magnitude of the refined segmentation map is computed as:
+\[
+\text{Gradient}(x, y) = \sqrt{\left( \frac{\partial S^{\prime}(x, y)}{\partial x} \right)^2 + \left( \frac{\partial S^{\prime}(x, y)}{\partial y} \right)^2}
+\]
+
+Marker-based watershed segmentation assigns each pixel to the nearest centroid, producing well-separated instances. The labeled output $L(x, y)$ is relabeled to ensure contiguous and meaningful indices, yielding the final segmentation output.
+
+\end{enumerate}
+
+The proposed hybrid postprocessing pipeline enhances the initial segmentation outputs by iteratively refining instance boundaries and improving spatial consistency. This multi-step framework effectively addresses challenges such as overlapping canopies, varying tree densities, and segmentation noise, resulting in improved segmentation performance for aerial imagery-based tree mortality assessments.
+
+\subsection{Dataset Description}
+
+The dataset used in this study comprises high-resolution aerial imagery provided by the National Land Survey of Finland (NLS), captured during multiple aerial campaigns conducted across Finland. These campaigns, conducted on 17 June 2017, 2 and 7 June 2020, 10 and 15 August 2023, and 7 September 2023, aimed to document tree canopy conditions during the leaf-on season, ensuring optimal visibility for assessing tree health. The imagery includes multispectral bands—red, green, blue, and near-infrared (NIR)—which were processed into orthophotos at a spatial resolution of 0.5m. Orthorectification was performed using a 2m resolution digital elevation model (DEM), correcting geometric distortions and achieving georeferencing accuracy between 0.5m and 2m.
+
+The orthophotos, available through the NLS web interface (National Land Survey of Finland, 2024), serve as a reliable base for identifying and segmenting tree mortality. False-color composites, mapping NIR to red, red to green, and green to blue, were utilized alongside standard RGB imagery to enhance visual contrast between healthy and dead trees. This enhancement was particularly beneficial in distinguishing defoliated or entirely brown crowns, which are indicative of dead trees.
+
+Annotations were meticulously performed by two forest health experts using QGIS (version 3.34.11), who manually segmented individual or grouped dead tree canopies, including major branches. Each annotation was subsequently verified by two additional experts to ensure accuracy and consistency. This rigorous annotation process resulted in a dataset comprising 125 aerial images at 25 cm pixel resolution, containing approximately 15,000 centroids, each representing an individual dead tree or canopy segment.
+
+The dataset provides a unique resource for studying forest health, combining high-resolution multispectral imagery, accurate georeferencing, and expert-validated annotations to support advanced machine learning workflows in remote sensing applications.
+
+\begin{table}[!ht]
+    \centering
+    \caption{Summary of the dataset and its key attributes for model training and evaluation. \label{tbl:significance}}
+    % \renewcommand{\arraystretch}{1.1} % Adjust row spacing
+    % \setlength{\tabcolsep}{4pt} % Adjust column padding
+    % \scriptsize % Reduce font size
+    \begin{tabular}{ll}
+    \hline
+    Feature & Value \\ \hline
+    Total Images & 125 \\
+    Total Area Covered & Approximately 100 km${}^{2}$ \\ % 98.43
+    Spatial Resolution & 0.25 m/pixel \\
+    Acquisition Dates & 2011, 2013-17, 2019, 2022-23 \\
+    Spectral Bands & Red, Green, Blue, Near-Infrared \\
+    Number of Annotations & $\sim$15,000 individual dead tree polygons \\
+    Avg. Dead Tree Density & $\sim$2 trees per hectare \\ % 2.32
+    % Georeferencing Accuracy & 0.5 m to 2 m \\
+    \hline
+    Number of Patches & 87,458 \\
+    Patch Size & $256 \times 256$ \\
+    Patch Overlap (\%) & $\sim$50\% overlapping pixels \\
+    % Data Split & 70\% train, 20\% validation, 10\% test \\
+    Patch Total Dead Trees & 624,966 \\
+    Dead Tree Count & 454,059 train; 127,411 validation; 43,496 test \\
+    \hline
+    \end{tabular}
+    \normalsize % Reset font size
+\end{table}
+
+\subsection{Data Splitting}
+
+The dataset was partitioned into training, validation, and test sets in a 70:20:10 ratio using a spatially aware stratification approach. Image patches were grouped into geographic regions based on latitude and longitude bins, with the total number of dead tree segments aggregated for each region. To maintain spatial independence between partitions and reduce the risk of spatial autocorrelation, geographically proximate regions were clustered to ensure that image patches within the same cluster were assigned to a single partition. This method ensured that the distribution of dead tree segments across the training, validation, and test sets was proportional to their overall occurrence, with geographic diversity maintained in each subset. By carefully balancing spatial and annotation characteristics, this strategy provided robust and unbiased partitions for model training and evaluation as shown in Figure~\ref{fig:dataset}.
+
+\begin{figure*}
+    \centering
+    \includegraphics[width=1.0\linewidth]{images/dataset.png}
+    \caption{Visualizing the dataset and its spatial characteristics. From left to right: Spatially aware partitioning of the dataset into training (70\%), validation (20\%), and test (10\%) sets, ensuring spatial independence and proportional distribution of dead tree segments across Finland. The partitions are color-coded and overlaid on a map of Finland, with geographic regions clustered based on latitude and longitude bins. Heatmap illustrating the density of dead tree centroids across the dataset, highlighting areas of concentrated tree mortality. A representative aerial image from the dataset, showing a sample plot. The approximate location of this sample plot is indicated by a black rectangle on the Finland map. A zoomed-in region of the sample plot, with dead tree annotations outlined in red polygons. Binned histogram of dead tree segment sizes, providing insights into the size distribution of mortality segments. Distribution of segment compactness, depicting the shape characteristics of the detected dead tree regions.}
+    \label{fig:dataset}
+\end{figure*}
+
+\subsection{Training and Evaluation Protocol}
+
+The training and evaluation protocol is designed to rigorously assess the dual-task performance of FLAIR-UNet in remote sensing instance segmentation. This includes optimizing the model for segmentation and centroid localization while ensuring comprehensive performance evaluation using metrics tailored to these objectives.
+
+\paragraph{Evaluation Metrics}
+
+To evaluate the model's performance, a combination of pixel-level and instance-level metrics is employed. These metrics provide complementary insights into segmentation quality and localization accuracy.
+
+\begin{enumerate}
+    \item Pixel IoU (Intersection over Union):
+Pixel IoU measures the overlap between predicted segmentation masks and ground truth at the pixel level. For a binary segmentation task, IoU is defined as:
+\[
+\text{IoU} = \frac{\sum_{i} P_i \cdot G_i}{\sum_{i} (P_i + G_i - P_i \cdot G_i)},
+\]
+
+where $P_i$ and $G_i$ are the predicted and ground truth binary masks, respectively, for pixel $i$. This metric quantifies segmentation accuracy, with higher IoU values indicating better overlap.
+    \item Tree IoU:
+Tree IoU extends Pixel IoU to the instance level, evaluating how well individual tree instances are segmented. Let $T_p$ and $T_g$ represent predicted and ground truth instances, respectively. Tree IoU is computed as:
+\[
+\text{Tree IoU} = \frac{\sum_{k} \text{IoU}(T_p^k, T_g^k)}{|T_g|},
+\]
+
+where $T_p^k$ is the $k$-th predicted instance and $T_g^k$ is the corresponding ground truth instance. This metric accounts for overlapping boundaries and dense tree regions, making it particularly relevant for ecological applications.
+    \item Centroid Localization Error:
+Centroid localization error is measured using Root Mean Squared Error (RMSE) between the predicted centroids and ground truth centroids:
+\[
+\text{RMSE} = \sqrt{\frac{1}{N} \sum_{i=1}^{N} \left( (x_i^p - x_i^g)^2 + (y_i^p - y_i^g)^2 \right)},
+\]
+
+where $(x_i^p, y_i^p)$ and $(x_i^g, y_i^g)$ are the predicted and ground truth centroid coordinates for instance $i$, respectively. RMSE captures the accuracy of instance localization, which is crucial for downstream applications like biodiversity monitoring.
+    \item Precision, Recall, and F1-Score:
+At the instance level, precision and recall are computed as:
+\begin{align*}
+\text{Precision} &= \frac{\text{True Positives}}{\text{True Positives} + \text{False Positives}} \\
+\text{Recall} &= \frac{\text{True Positives}}{\text{True Positives} + \text{False Negatives}}    
+\end{align*}
+
+F1-score, the harmonic mean of precision and recall, is defined as:
+\[
+\text{F1} = 2 \cdot \frac{\text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}.
+\]
+
+\end{enumerate}
+
+These metrics evaluate the detection and segmentation quality of individual instances.
+
+\paragraph{Robustness and Generalization}
+
+The evaluation protocol includes repeated experiments across five random dataset splits to ensure robustness. Metrics are reported as mean values with 95\% confidence intervals. Generalization is further assessed by testing the model on unseen geographic regions, highlighting its adaptability across diverse spatial and spectral domains.
+
+The proposed methodology combines the dual-task FLAIR-UNet architecture, a hybrid loss function, and a robust postprocessing pipeline to tackle challenges in remote sensing instance segmentation, such as overlapping objects and spectral variability. In the following section, the framework's performance is evaluated through extensive experiments, using metrics like Pixel IoU, Tree IoU, and centroid RMSE to quantify its effectiveness and robustness.
+
+\section{Experimental Results}
+\label{sec:results}
+
+The experimental evaluation highlights the effectiveness of the proposed hybrid postprocessing pipeline for tree segmentation and centroid localization. Results are analyzed through quantitative metrics, statistical significance, and ablation studies, demonstrating improvements in both pixel-level and instance-level segmentation accuracy. This section also discusses the practical implications of these improvements for ecological monitoring tasks.
+
+\paragraph{Quantitative Results}
+
+The hybrid postprocessing pipeline was compared against the baseline model, which outputs raw segmentation results without any postprocessing. As summarized in Table~\ref{tbl:metrics}, the pipeline improves key segmentation metrics, including pixel-level IoU (Pixel IoU) and tree-level IoU (Tree IoU) as illustrated in Figure~\ref{fig:iou}. The postprocessed outputs achieve a Mean Pixel IoU of 0.6198 compared to the baseline's 0.5742, demonstrating an improvement in pixel-level accuracy. In contrast, the improvement in instance-level accuracy is more pronounced, with the Mean Tree IoU increasing from 0.3125 (baseline) to 0.3672 (postprocessed). These improvements are accompanied by an increase in true positives (from 3227 to 3459) and an increase in false negatives (from 1747 to 1921), indicating a loss in recall of tree instances. Additionally, the number of false positives decreased (from 4652 to 4420), highlighting the pipeline's ability to reduce over-segmentation. The improvements in Tree IoU and the reduction in false negatives indicate the pipeline's ability to refine instance boundaries and recover missed tree instances, making it particularly effective in handling challenging segmentation tasks.
+
+\begin{table*}[!ht]
+    \centering
+    \caption{Key quantitative attributes of the dataset used for training and evaluation.\label{tbl:metrics}}
+    \begin{tabular}{lccccccc}
+    \hline
+        Method & Mean IoU Pixels & Mean IoU Trees & Precision & Recall & F1-Score & Centroid Error (px) \\ \hline
+        Baseline        & 0.5742 & 0.3125 & 0.4964 & 0.7190 & 0.5379 & 15.09 \\
+        Postprocessed   & 0.6198 & 0.3672 & 0.5212 & 0.7124 & 0.5522 & 11.89 \\
+    \hline
+    \end{tabular}
+\end{table*}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\linewidth]{images/metrics.png}
+    \caption{Bar plots comparing the performance of models in terms of Mean Pixel IoU and Mean Tree IoU, with error bars indicating the standard deviation.}
+    \label{fig:iou}
+\end{figure}
+
+\paragraph{Statistical Analysis}
+
+The statistical significance of the observed improvements was evaluated using paired tests (Table~\ref{tbl:significance}). For Pixel IoU, the p-value of $<0.001$ indicates that the difference between baseline and postprocessed results is statistically significant. Similarly, for Tree IoU, the p-value of $<0.001$ confirms a significant improvement. The confidence intervals (CIs) further support this conclusion; while the baseline and postprocessed CIs for Pixel IoU overlap, those for Tree IoU are distinct, demonstrating meaningful gains in instance-level accuracy. These results highlight the pipeline's significant contribution to instance-level segmentation, particularly in applications where individual tree delineation is critical.
+
+\begin{table}[!ht]
+    \centering
+    \caption{Statistical significance analysis of model performance metrics across partitions.\label{tbl:significance}}
+    \begin{tabular}{lcccc}
+    \hline
+        Metric & p-value & Baseline & Postprocessed \\
+        ~ & ~ & (95\% CI) & (95\% CI) \\ \hline
+        Mean IoU Pixels & 8.9 $\times 10^{-9}$ & (0.5507, 0.6189) & (0.6016, 0.6646) \\
+        Mean IoU Trees  & 7.8 $\times 10^{-9}$ & (0.2699, 0.3688) & (0.3138, 0.4221) \\ \hline
+    \end{tabular}
+\end{table}
+
+\paragraph{Ablation Studies}
+
+The results of the ablation study, summarized in Table~\ref{tbl:abulation}, demonstrate the incremental contributions of the simplified postprocessing pipeline components to segmentation performance. The baseline configuration, utilizing raw FLAIR-UNet outputs, achieves a Mean IoU of 0.5742 for pixels and 0.3125 for trees, with a centroid localization error of 15.09 pixels. Incorporating segment filtering, which removes small or irregular artifacts, yields modest improvements in Mean IoU for both pixels (0.5831) and trees (0.3225), though centroid localization error increases slightly to 15.80 pixels, likely due to the exclusion of marginally valid segments. In contrast, the addition of watershed segmentation shows a significant impact, improving pixel and tree IoUs to 0.6164 and 0.3605, respectively, while reducing centroid error to 11.82 pixels by effectively delineating overlapping tree canopies. When both components are combined in the full postprocessing pipeline, further gains are achieved, with Mean IoU metrics rising to 0.6198 (pixels) and 0.3672 (trees), alongside a maintained centroid localization error of 11.89 pixels. These results underline the importance of leveraging both spatial consistency through watershed segmentation and artifact removal via filtering to enhance segmentation quality, particularly for complex tree canopy structures in high-resolution aerial imagery.
+
+\begin{table*}[!ht]
+    \centering
+    \caption{Ablation study results highlighting the impact of individual components on model performance.\label{tbl:abulation}}
+    \begin{tabular}{lcccc}
+    \hline
+        Method & Mean IoU Pixels & Mean IoU Trees & Centroid Error (px) \\ \hline
+        Baseline                 & 0.5742 & 0.3125 & 15.09 \\
+        Segment Filtering        & 0.5831 & 0.3225 & 15.80 \\
+        Watershed Segmentation   & 0.6164 & 0.3605 & 11.82 \\
+        Postprocessing           & 0.6198 & 0.3672 & 11.89 \\
+    \hline
+    \end{tabular}
+\end{table*}
+
+\paragraph{Practical Implications}
+
+The improvements achieved by the hybrid postprocessing pipeline underscore its potential for ecological monitoring tasks such as tree mortality mapping and forest health assessments. The significant increase in Tree IoU suggests that the pipeline excels at delineating individual trees, even in complex scenarios with overlapping or sparse instances. The reduced false positives and false negatives further indicate its reliability for large-scale applications.
+
+\section{Discussion}
+\label{sec:discussion}
+
+This study presents a robust and efficient pipeline for instance-level segmentation of dead trees using aerial imagery. The integration of the hybrid postprocessing methodology, coupled with a spatially stratified dataset partitioning, has demonstrated significant improvements in segmentation performance. Notably, the watershed segmentation step substantially improved both pixel- and tree-level IoU metrics while reducing centroid localization errors, as illustrated in both Table X and Figure Y. This improvement underscores the effectiveness of utilizing spatial and intensity-based markers to refine segmentation boundaries.
+
+The simplified postprocessing pipeline, which removed the refinement module and graph partitioning, retained competitive performance while reducing computational complexity. The ablation study results highlight the incremental contributions of each step, with watershed segmentation emerging as the most impactful component. The paired IoU plot (Figure~\ref{fig:paired}) further illustrates the balance between pixel-level and tree-level segmentation accuracy achieved through the pipeline.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1.0\linewidth]{images/paired.png}
+    \caption{Paired scatter plot comparing Mean Pixel IoU and Mean Tree IoU across different model configurations. Each data point represents a specific model's performance, highlighting the relationship and potential trade-offs between pixel-level accuracy and instance-level segmentation precision.}
+    \label{fig:paired}
+\end{figure}
+
+Despite these advancements, the methodology is not without limitations. The reliance on manual annotations introduces potential biases, and the model’s performance in dense forest regions with overlapping canopies remains a challenge. Additionally, the dataset, although geographically diverse, is limited to Finland, potentially restricting the generalizability of the findings to other regions with varying vegetation types and environmental conditions.
+
+The implications of this work extend beyond dead tree detection. The proposed pipeline can be adapted for broader ecological monitoring tasks, such as identifying tree species or mapping vegetation health. Future efforts could explore the integration of hyperspectral imagery, advanced neural architectures, and more automated annotation techniques to enhance scalability and accuracy. By addressing the outlined limitations, this work lays the groundwork for operational applications in precision forestry and conservation.
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+\bibliographystyle{elsarticle-num} 
+\bibliography{references}
+
+\end{document}

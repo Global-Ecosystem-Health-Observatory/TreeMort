@@ -1,0 +1,1 @@
+# $pdflatex = "latexdiff archived/250128.tex main.tex > main-d.tex; pdflatex %O  main-d"

@@ -1,0 +1,213 @@
+diff --git a/treemort/utils/metrics.py b/treemort/utils/metrics.py
+index 9f1f3b2..8c4a0d1 100644
+--- a/treemort/utils/metrics.py
++++ b/treemort/utils/metrics.py
+@@ -1,11 +1,12 @@
+ import torch
+ import numpy as np
+ 
+ from scipy.spatial.distance import cdist
+-from scipy.ndimage import maximum_filter
++from scipy.ndimage import maximum_filter
++from scipy.ndimage import label
+ 
+ from treemort.utils.logger import get_logger
+ 
+ 
+ def iou_score(pred_probs, target, threshold=0.5):
+     pred = (pred_probs > threshold).float()
+@@
+ def masked_f1(pred_probs, target, buffer_mask, threshold=0.5):
+     pred = (pred_probs > threshold).float()
+     target = (target > threshold).float()
+ 
+     pred = pred * buffer_mask
+     target = target * buffer_mask
+@@
+     f1 = 2 * (precision * recall) / (precision + recall + 1e-8)
+     
+     return f1
++
++def raster_calculate_iou_metrics(pred_bin, true_bin, overlap_threshold=0.4):
++    """
++    Raster analogue of misc/utils.calculate_iou_metrics.
++    Computes instance-weighted Pixel IoU and Tree IoU using connected components on
++    binarized masks. Accepts tensors/ndarrays of shape (B,H,W) or (H,W).
++    Returns (pixel_iou_mean, tree_iou_mean) averaged over batch.
++    """
++    # Convert to numpy and ensure 3D
++    if isinstance(pred_bin, torch.Tensor):
++        pred_np = pred_bin.detach().cpu().numpy()
++    else:
++        pred_np = np.asarray(pred_bin)
++    if isinstance(true_bin, torch.Tensor):
++        true_np = true_bin.detach().cpu().numpy()
++    else:
++        true_np = np.asarray(true_bin)
++
++    if pred_np.ndim == 2:
++        pred_np = pred_np[None, ...]
++    if true_np.ndim == 2:
++        true_np = true_np[None, ...]
++
++    B = pred_np.shape[0]
++    pixel_iou_list = []
++    tree_iou_list = []
++
++    for i in range(B):
++        p = (pred_np[i] > 0).astype(np.uint8)
++        t = (true_np[i] > 0).astype(np.uint8)
++
++        p_lab, p_n = label(p)
++        t_lab, t_n = label(t)
++
++        # Both empty → zeros
++        if p_n == 0 and t_n == 0:
++            pixel_iou_list.append(0.0)
++            tree_iou_list.append(0.0)
++            continue
++
++        # Build instance masks and areas
++        pred_masks = [(p_lab == k) for k in range(1, p_n + 1)]
++        true_masks = [(t_lab == k) for k in range(1, t_n + 1)]
++        pred_areas = [m.sum() for m in pred_masks]
++        true_areas = [m.sum() for m in true_masks]
++
++        # ---- Pixel IoU (mean best IoU per pred + zeros for unmatched GTs) ----
++        best_ious = []
++        matched_true_ids = set()
++        for pi, pm in enumerate(pred_masks):
++            pm_area = pred_areas[pi]
++            best_iou = 0.0
++            best_gt = None
++            for gi, gm in enumerate(true_masks):
++                inter = np.logical_and(pm, gm).sum()
++                if inter == 0:
++                    continue
++                union = pm_area + true_areas[gi] - inter
++                iou = inter / union if union > 0 else 0.0
++                if iou > best_iou:
++                    best_iou = iou
++                    best_gt = gi
++            best_ious.append(best_iou)
++            if best_gt is not None:
++                matched_true_ids.add(best_gt)
++        unmatched_gt = t_n - len(matched_true_ids)
++        if unmatched_gt > 0:
++            best_ious.extend([0.0] * unmatched_gt)
++        pixel_iou = float(np.mean(best_ious)) if best_ious else 0.0
++
++        # ---- Tree IoU (TP/(TP+FP+FN), overlap = inter/pred_area ≥ threshold) ----
++        matched_preds = set()
++        matched_gts = set()
++        for pi, pm in enumerate(pred_masks):
++            pm_area = pred_areas[pi]
++            best_overlap = 0.0
++            best_gt = None
++            for gi, gm in enumerate(true_masks):
++                inter = np.logical_and(pm, gm).sum()
++                overlap_ratio = inter / pm_area if pm_area > 0 else 0.0
++                if overlap_ratio > best_overlap:
++                    best_overlap = overlap_ratio
++                    best_gt = gi
++            if best_gt is not None and best_overlap >= overlap_threshold and best_gt not in matched_gts:
++                matched_preds.add(pi)
++                matched_gts.add(best_gt)
++        tp = len(matched_gts)
++        fp = p_n - len(matched_preds)
++        fn = t_n - len(matched_gts)
++        denom = tp + fp + fn
++        tree_iou = tp / denom if denom > 0 else 0.0
++
++        pixel_iou_list.append(pixel_iou)
++        tree_iou_list.append(tree_iou)
++
++    return float(np.mean(pixel_iou_list)), float(np.mean(tree_iou_list))
+@@
+ def log_metrics(metrics, phase):
+     logger = get_logger()
+ 
++    # Show reference-style IoUs if present
++    if ("pixel_iou" in metrics) or ("tree_iou" in metrics):
++        logger.info(f"{phase} Segmentation Metrics:")
++        if "pixel_iou" in metrics:
++            logger.info(f"  Pixel IoU: {metrics['pixel_iou']:.4f}")
++        if "tree_iou" in metrics:
++            logger.info(f"  Tree IoU: {metrics['tree_iou']:.4f}")
++
+     # Segmentation metrics: IoU, F-Score
+     seg_metrics = {k: v for k, v in metrics.items() if "segments" in k}
+     seg_order = ["iou_segments", "f_score_segments"]
+     if seg_metrics:
+         logger.info(f"{phase} Segmentation Metrics:")
+diff --git a/treemort/modeling/optimizer_loss_config.py b/treemort/modeling/optimizer_loss_config.py
+index 3e56d66..9b7a0e2 100644
+--- a/treemort/modeling/optimizer_loss_config.py
++++ b/treemort/modeling/optimizer_loss_config.py
+@@ -8,7 +8,7 @@ from torch.optim.lr_scheduler import OneCycleLR
+ 
+ from treemort.utils.loss import weighted_dice_loss, hybrid_loss
+ from treemort.utils.logger import get_logger
+-from treemort.utils.metrics import masked_iou, masked_f1, apply_activation, proximity_metrics
++from treemort.utils.metrics import masked_iou, masked_f1, apply_activation, proximity_metrics, raster_calculate_iou_metrics
+ 
+ logger = get_logger(__name__)
+ 
+@@ def configure_loss_and_metrics(conf, class_weights=None):
+         def metrics(pred, target):
+             pred_channels = pred.shape[1]
+             target_channels = target.shape[1]
+@@
+-            # Segmentation-level metrics
+-            iou_segments = masked_iou(pred_probs, true_mask, buffer_mask, threshold=conf.segment_threshold)
+-            f_score_segments = masked_f1(pred_probs, true_mask, buffer_mask, threshold=conf.segment_threshold)
+-
+             # Pixel-level metrics
+             pred_bin = (pred_probs > conf.segment_threshold).float() * buffer_mask
+             true_bin = (true_mask > conf.segment_threshold).float() * buffer_mask
+             intersection = (pred_bin * true_bin).sum()
+             pred_area = pred_bin.sum()
+             true_area = true_bin.sum()
+             union = ((pred_bin + true_bin) > 0).float().sum()
+             pixel_precision = intersection / (pred_area + 1e-8)
+             pixel_recall = intersection / (true_area + 1e-8)
+             pixel_f1_score = 2 * pixel_precision * pixel_recall / (pixel_precision + pixel_recall + 1e-8)
++
++            # Reference-style IoUs via connected components (raster analogue of eval_pol)
++            pixel_iou_val, tree_iou_val = raster_calculate_iou_metrics(
++                pred_bin, true_bin, overlap_threshold=0.4
++            )
+@@
+             if pred_channels > 1 and target_channels > 1:
+                 pred_centroid = pred[:, 1, :, :]
+                 true_centroid = target[:, 1, :, :]
+                 pred_centroid_probs = apply_activation(pred_centroid, activation=conf.activation)
+@@
+             else:
+                 # Fallback: Use proximity_metrics on segmentation maps
+                 prox = proximity_metrics(
+                     pred_probs,
+                     true_mask,
+                     buffer_mask=buffer_mask,
+                     proximity_threshold=5,
+                     threshold=0.5,
+                     min_distance=5
+                 )
+                 instance_precision = torch.tensor(prox["precision"], device=pred_mask.device)
+                 instance_recall = torch.tensor(prox["recall"], device=pred_mask.device)
+                 instance_f1_score = torch.tensor(prox["f1_score"], device=pred_mask.device)
+                 centroid_err = torch.tensor(prox["localization_error"], device=pred_mask.device)
+ 
+             return {
+-                "iou_segments": iou_segments,
+-                "f_score_segments": f_score_segments,
++                "pixel_iou": pixel_iou_val,
++                "tree_iou": tree_iou_val,
+                 "pixel_precision": pixel_precision,
+                 "pixel_recall": pixel_recall,
+                 "pixel_f1_score": pixel_f1_score,
+                 "instance_precision": instance_precision,
+                 "instance_recall": instance_recall,
+                 "instance_f1_score": instance_f1_score,
+                 "centroid_err": centroid_err,
+             }
