@@ -48,7 +48,7 @@
   \begin{center}
     \maketitle
     \begin{abstract}
-    Detecting dead trees in aerial imagery is vital for assessing forest health, yet domain variability and scarce labeled data severely limit model generalization across diverse forest ecosystems. We present a systematic benchmark of four knowledge distillation (KD) strategies --- Basic, Self, Feature-level, and Ensemble --- for cross-domain dead tree detection using the \oursone (Tree Mortality 1-Task U-Net) model, evaluated across three target domains (Poland, Germany, Estonia) with a Finnish teacher achieving Tree IoU of 0.448 on the source domain. All four KD variants substantially outperform direct fine-tuning: Self KD leads on Poland (Tree IoU 0.277 vs.\ 0.216) and Germany (0.328 vs.\ 0.108), while Feature-level KD achieves the highest cross-domain stability on Estonia (0.265 vs.\ 0.202). We compare against domain-adversarial neural network (DANN) training with gradient-reversal feature alignment~\citep{ganin2016domain}; all KD variants outperform DANN on every target country (e.g., Poland: KD 0.277 vs.\ DANN 0.242), demonstrating that teacher-guided soft-target transfer is more effective than adversarial domain alignment when labeled target data is available. Feature-level KD's intermediate feature alignment yields the most consistent centroid precision across domains and a distinctive deep-layer adaptation (directional cosine alignment with teacher, t-SNE centroid closer to teacher, structurally distinct deep features confirmed by CKA and SSIM), making it the preferred strategy for precision-critical forestry applications. These results establish Self KD and Feature-level KD as reliable, scalable transfer strategies for ecological dead tree mapping across European boreal and temperate forests.
+    Detecting dead trees in aerial imagery is vital for assessing forest health, yet domain variability and scarce labeled data severely limit model generalization across diverse forest ecosystems. We present a systematic benchmark of four knowledge distillation (KD) strategies --- Basic, Self, Feature-level, and Ensemble --- for cross-domain dead tree detection using the \oursone (Tree Mortality 1-Task U-Net) model, evaluated across three target domains (Poland, Germany, Estonia) with a Finnish teacher achieving Tree IoU of 0.448 on the source domain. All four KD variants substantially outperform direct fine-tuning: Self KD leads on Poland (Tree IoU 0.277 vs.\ 0.216) and Germany (0.328 vs.\ 0.108), while Feature-level KD achieves the highest cross-domain stability on Estonia (0.265 vs.\ 0.202). We compare against domain-adversarial neural network (DANN) training with gradient-reversal feature alignment; all KD variants outperform DANN on every target country (e.g., Poland: KD 0.277 vs.\ DANN 0.242), demonstrating that teacher-guided soft-target transfer is more effective than adversarial domain alignment when labeled target data is available. Feature-level KD's intermediate feature alignment yields the most consistent centroid precision across domains and a distinctive deep-layer adaptation (directional cosine alignment with teacher, t-SNE centroid closer to teacher, structurally distinct deep features confirmed by CKA and SSIM), making it the preferred strategy for precision-critical forestry applications. These results establish Self KD and Feature-level KD as reliable, scalable transfer strategies for ecological dead tree mapping across European boreal and temperate forests.
     \end{abstract}
     \vspace{0.3in}
   \end{center}
@@ -338,12 +338,12 @@ These results reveal complementary operating points: Self KD maximizes Tree IoU;
 
 We evaluate all methods on Poland (4,521 test trees), Germany (79 test trees), and Estonia (962 test trees) using models trained on Finland (teacher Tree IoU: 0.448), with results in Table~\ref{tbl:cross_domain}. Zero-shot transfer --- applying the Finnish teacher directly without any adaptation --- yields Tree IoU of 0.121 on Poland, 0.000 on Germany, and 0.219 on Estonia, establishing the adaptation gap that motivates all strategies below.
 
-\begin{table}[!t]
+\begin{table*}[!t]
     \def\arraystretch{1.1}
     \centering
     \footnotesize
     \caption{Cross-domain Tree IoU across three target countries. Teacher is trained on Finland (Tree IoU 0.448). Best per country is \textbf{bold}; second best is \underline{underlined}.}
-    \begin{adjustbox}{max width=\columnwidth}
+    \begin{adjustbox}{max width=\textwidth}
     \begin{tabular}{lccc}
     \toprule
     \textsc{\textbf{Method}} &
@@ -363,7 +363,7 @@ We evaluate all methods on Poland (4,521 test trees), Germany (79 test trees), a
     \end{tabular}
     \end{adjustbox}
 \label{tbl:cross_domain}
-\end{table}
+\end{table*}
 
 All four KD variants outperform both fine-tuning and DANN across all three countries. The gain is most pronounced for Germany, where zero-shot transfer yields Tree IoU of exactly 0.000 (the teacher detects no trees), yet Self KD recovers to 0.328 --- demonstrating that KD is not merely an incremental improvement but an essential mechanism when domain gaps are large enough to render the teacher completely non-functional. On Poland, all KD variants substantially exceed both the zero-shot baseline (0.121) and fine-tuning (0.216), with Self KD reaching 0.277 (2.3$\times$ zero-shot).
 
@@ -377,12 +377,12 @@ Self KD leads on Poland (0.277) and Germany (0.328) via its EMA-based self-impro
 
 We compare \textit{Fine-tuned} and \textit{Feature-level KD} using reduced amounts of Polish training data (100\%, 75\%, 50\%, and 25\%; see Table~\ref{tbl:data_analysis}). \textit{Feature-level KD} outperforms \textit{Fine-tuned} on Tree IoU at every data fraction, with an advantage of 0.031--0.043 across conditions. Notably, \textit{Feature-level KD} at 25\% data (Tree IoU 0.262) exceeds \textit{Fine-tuned} trained on the full dataset (0.231), demonstrating that teacher guidance compensates for annotation scarcity. \textit{Feature-level KD} also achieves higher Recall across all fractions (0.68--0.72 vs.\ 0.56--0.59), reflecting its ability to leverage Finnish teacher predictions to detect trees that a purely fine-tuned student misses. The KD advantage remains generally stable across data fractions (0.031--0.043), with no clear degradation as annotation budgets decrease, confirming that knowledge distillation retains its advantage even under severe data constraints.
 
-\begin{table}[!t]
+\begin{table*}[!t]
     \def\arraystretch{1.1}
     \centering
     \footnotesize
     \caption{Data efficiency analysis of \textit{Fine-tuned} and \textit{Feature-level KD} on the Polish test set under varying training data percentages. Mean Tree IoU is computed as the per-image average (differs from the aggregate Tree IoU in Table~\ref{tbl:metrics}). The best performer is marked by \textbf{bold text}.}
-    \begin{adjustbox}{max width=0.6\columnwidth}
+    \begin{adjustbox}{max width=\textwidth}
     \begin{tabular}{llccc}
     \toprule
     ~ & \textsc{\textbf{Model}}
@@ -418,18 +418,18 @@ We compare \textit{Fine-tuned} and \textit{Feature-level KD} using reduced amoun
     \end{tabular}
     \end{adjustbox}
 \label{tbl:data_analysis}
-\end{table}
+\end{table*}
 
 \subsection{Ablation Study of \textit{Feature-level KD} Components}
 
 To evaluate the contribution of individual components in the proposed \textit{Feature-level KD}, we conducted an ablation study with three simplified variants: removing the feature alignment loss, disabling confidence-based weighting, and disabling foreground-background (FG-BG) weighting. These experiments use the original teacher configuration to isolate architectural effects; the updated teacher used in the main results further amplifies these contributions. Results (Table~\ref{tbl:ablation}) indicate that the complete KD setup achieved the highest F1-score and Mean Tree IoU, confirming the combined benefit of the strategies. Removing the feature loss led to the most pronounced degradation (F1: 0.48; IoU: 0.091), underscoring the critical role of aligning intermediate representations in maintaining performance. Omitting FG-BG weighting resulted in a notable drop in F1-score (0.49) and IoU (0.089), with a slight increase in Recall (0.78 vs. full 0.75), suggesting that emphasizing foreground pixels enhances detection robustness for small, sparse objects. Disabling confidence weighting similarly reduced F1-score (0.50) and IoU (0.090), with a minor Recall boost (0.78), indicating a marginal role in precision optimization. These findings affirm that each component contributes meaningfully to KD's success, with feature supervision being the most critical, followed by FG-BG weighting for balanced detection and recall performance.
 
-\begin{table}[!t]
+\begin{table*}[!t]
     \def\arraystretch{1.1}
     \centering
     \footnotesize
     \caption{Ablation study isolating the contribution of each \textit{Feature-level KD} component. Experiments use a controlled configuration (fixed teacher, no hyperparameter tuning between variants) so that metric differences reflect component removal rather than training variance.}
-    \begin{adjustbox}{max width=0.7\columnwidth}
+    \begin{adjustbox}{max width=\textwidth}
     \begin{tabular}{lccccc}
     \toprule
     \textsc{\textbf{Model}} 
@@ -452,7 +452,7 @@ To evaluate the contribution of individual components in the proposed \textit{Fe
     \end{tabular}
     \end{adjustbox}
 \label{tbl:ablation}
-\end{table}
+\end{table*}
 
 \subsection{Representational Similarity Analysis}
 
